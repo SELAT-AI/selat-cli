@@ -318,3 +318,62 @@ test("a dot-segment value in a path placeholder is refused (it would retarget th
   assert.equal(applyParamsToUrl("https://api.example.com/v1/users/{id}/profile", [["id", "a.b"]]).url, "https://api.example.com/v1/users/a.b/profile");
   assert.equal(applyParamsToUrl("https://api.example.com/v1/search", [["q", ".."]]).url, "https://api.example.com/v1/search?q=..");
 });
+
+// ---------------------------------------------------------------------
+// Typed params: key:=<json>
+// ---------------------------------------------------------------------
+
+test("parseParamFlags parses key:=<json> as a typed value and keeps key=value a string", () => {
+  const r = parseParamFlags([
+    "query=ssa cola",
+    "numResults:=10",
+    "useAutoprompt:=false",
+    'contents:={"highlights":true}',
+    'domains:=["ssa.gov"]',
+    'label:="10"',
+    "n=10",
+  ]);
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.params, [
+    ["query", "ssa cola"],
+    ["numResults", 10],
+    ["useAutoprompt", false],
+    ["contents", { highlights: true }],
+    ["domains", ["ssa.gov"]],
+    ["label", "10"],
+    ["n", "10"],
+  ]);
+});
+
+test("parseParamFlags rejects invalid JSON and null after :=", () => {
+  assert.equal(parseParamFlags(["n:=ten"]).ok, false);
+  assert.equal(parseParamFlags(["n:={bad"]).ok, false);
+  assert.equal(parseParamFlags(["n:=null"]).ok, false);
+  assert.equal(parseParamFlags([":=1"]).ok, false);
+  assert.equal(parseParamFlags(["a:b:=1"]).ok, false);
+});
+
+test("a value that merely starts with '=' after key= stays a string", () => {
+  const r = parseParamFlags(["q==x"]);
+  assert.deepEqual(r.params, [["q", "=x"]]);
+});
+
+test("applyParamsToBody keeps typed values' JSON types", () => {
+  const r = applyParamsToBody("{}", [["query", "x"], ["numResults", 10], ["contents", { highlights: true }]]);
+  assert.equal(r.ok, true);
+  assert.deepEqual(JSON.parse(r.body), { query: "x", numResults: 10, contents: { highlights: true } });
+});
+
+test("applyParamsToUrl renders typed values as text in path and query", () => {
+  const r = applyParamsToUrl("https://api.example.com/items/{id}", [["id", 42], ["limit", 5], ["flags", { a: 1 }]]);
+  assert.equal(r.url, "https://api.example.com/items/42?limit=5&flags=%7B%22a%22%3A1%7D");
+});
+
+test("applyParamsToPayArgs merges typed params into a POST body", () => {
+  const args = ["POST", "https://api.exa.ai/search", "--chain", "base", "--body", "{}", "--max-amount", "0.02"];
+  const parsed = parseParamFlags(["query=x", "numResults:=10", 'contents:={"highlights":{"numSentences":3}}']);
+  const r = applyParamsToPayArgs(args, parsed.params, {});
+  assert.equal(r.ok, true);
+  const body = JSON.parse(r.args[r.args.indexOf("--body") + 1]);
+  assert.deepEqual(body, { query: "x", numResults: 10, contents: { highlights: { numSentences: 3 } } });
+});

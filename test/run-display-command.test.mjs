@@ -37,3 +37,11 @@ test("apify dry-run command is selat run with the actor input", () => {
   const fromFile = apifyRunDisplayCommand({ intent: "x", inputFile: "in.json", maxAmount: 1.05 });
   assert.ok(fromFile.includes("--input-file in.json") && fromFile.includes("--max-amount 1.05"));
 });
+
+test("selatRunDisplayCommand prints typed params back as key:=<json>", () => {
+  const payArgs = ["POST", "https://api.exa.ai/search", "--chain", "base", "--body", "{}", "--max-amount", "0.02"];
+  const cmd = selatRunDisplayCommand({ intent: "web search", payArgs, params: [["query", "x"], ["numResults", 10], ["contents", { highlights: true }]] });
+  assert.match(cmd, /--param numResults:=10/);
+  assert.match(cmd, /--param 'contents:=\{"highlights":true\}'/);
+  assert.match(cmd, /--param query=x/);
+});
