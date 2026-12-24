@@ -6,6 +6,7 @@
  *   selat init
  *   selat login
  *   selat credits [add --amount 20]
+ *   selat pay-with [wallet|credits]
  *   selat keys list|create|usage|revoke
  *   selat run "<intent>"
  *   selat refund claim|query <quote-id> [--chain …]
@@ -29,6 +30,7 @@ import { refund } from "../lib/commands/refund.mjs";
 import { login, logout } from "../lib/commands/login.mjs";
 import { credits } from "../lib/commands/credits.mjs";
 import { keys } from "../lib/commands/keys.mjs";
+import { payWith } from "../lib/commands/pay-with.mjs";
 import { fmt } from "../lib/ui.mjs";
 import { ensureHarnessPath } from "../lib/host.mjs";
 
@@ -39,6 +41,7 @@ ${fmt.bold("Commands:")}
   login                 Sign up or sign in in the browser, and pay with prepaid credits
                         instead of a crypto wallet. --with-key pastes an existing API key.
   logout                Revoke this machine's API key and forget the sign-in.
+  pay-with              Choose the default way to pay: API key (credits) or your own wallet.
   keys                  List, create (--name <name>) or revoke (<id>) your account's API keys;
                         keys usage shows calls and spend per key.
   credits               Show your prepaid balance; credits add --amount <usd> tops up by card.
@@ -113,6 +116,8 @@ async function main(argv) {
       return await login(rest);
     case "logout":
       return await logout(rest);
+    case "pay-with":
+      return await payWith(rest);
     case "keys":
       return await keys(rest);
     case "credits":

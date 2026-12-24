@@ -6,7 +6,7 @@ SELAT is a discovery and payment layer for AI agents. The agent states an intent
 
 ## Two ways to pay
 
-Pick one to start. Both reach the same catalog with the same `selat run` command, and you can set up both.
+Pick one to start; `selat init` asks which. Both reach the same catalog with the same `selat run` command. You can set up both and choose the default with `selat pay-with`.
 
 | | Path 1: Fiat onboarding with an API key | Path 2: Machine payments with a self-custody wallet |
 |---|---|---|
@@ -50,7 +50,7 @@ selat run "search the web for gold prices"
 Your agent pays in USDC from its own wallet, and the wallet signs each payment. No API keys, no native ETH, no seed phrase, no bridging. SELAT never holds your keys or your funds on this path; see [how self-custody works](#how-does-self-custody-work).
 
 ```bash
-selat init                          # sign in to your agent wallet, or create one
+selat init                          # choose machine payments; signs in to your agent wallet, or creates one
 selat fund                          # deposit USDC; none yet? buy it by card first: selat fund --onramp
 selat budget start --amount 2       # the most this session may spend
 selat run "search the web for gold prices"
@@ -84,7 +84,15 @@ selat skill run twitter-profile-lookup --handle openai
 
 Either way you get a real paid API response, with no payment-scheme guesswork.
 
-**If you set up both paths,** the wallet pays by default; signing in never switches an existing wallet user to credits. To choose, add `--pay-with wallet|credits` to `selat run` or `selat skill run`, or set `SELAT_PAY_WITH` (environment or `~/.config/selat-pay/.env`).
+### Choose the default way to pay
+
+```bash
+selat pay-with                      # choose from a menu
+selat pay-with credits              # API key, paid from prepaid credits
+selat pay-with wallet               # machine payments from your own wallet
+```
+
+If you never choose, your wallet pays when one is set up, and your API key pays otherwise. Signing in never switches an existing wallet user to credits: when both are set up, `selat login` asks. For one call only, add `--pay-with wallet|credits` to `selat run` or `selat skill run`. In CI, set `SELAT_PAY_WITH`, which overrides the saved choice.
 
 ## Commands
 
@@ -96,6 +104,7 @@ Either way you get a real paid API response, with no payment-scheme guesswork.
 | `selat keys list\|create --name <name>\|usage [<id>]\|revoke <id>` | Manage your account's API keys. `usage` shows calls and spend per key, or one key's latest calls; it counts charged calls only, from the account's latest 500, and says when that leaves some out. `create` prints the new key once and does not save it. `revoke` is permanent and asks first (`--yes` for scripts). Needs `selat login`. |
 | `selat credits [add --amount <usd>] [--wait] [--json]` | Show the prepaid balance, or top up by card. |
 | **Path 2 (self-custody wallet) and shared** | |
+| `selat pay-with [wallet\|credits] [--json]` | Choose the default way calls are paid: your API key (`credits`) or your wallet. Moves no money. |
 | `selat init` | Wallet path: full bootstrap. Idempotent — safe to re-run. |
 | `selat run "<intent>"` | Discover + rank + pay in one pipe. Sugar for the discovery skill's `rank.mjs --pick` payment plan. `--param key=value` (repeatable) fills endpoint parameters: path placeholders are substituted, query params appended/replaced, and body params merged for POST hints — when a pick is refused because required params are missing, `selat run` prints which ones and the exact `--param` retry line (nothing is charged). **`--max-amount <usd>`** is a last-wins per-call ceiling applied after the catalog `exec_hints` cap is validated (hostile duplicate caps are stripped). If omitted, catalog caps above **$1.10** are clamped to $1.10; an explicit `--max-amount` is **also** hard-capped at **$1.10** for everyone — `isTTY` and `--allow-high-max-amount` do not raise it (agent harnesses often allocate a PTY). Paid `selat run` refuses unless a session budget is armed by `selat budget start --amount <usd>` writing `session.json` (process env `SELAT_SESSION_BUDGET` and cwd `.env` cannot invent/arm a budget; `selat freeze` is the kill switch). For **Apify** picks, `selat run` uses the prepaid-token model (buy a token via the Router, then call the Actor with a Bearer token) — pass Actor input with `--input '<json>'` or `--input-file <path>`. An explicit `--max-amount` below the $1.05 token purchase is refused; the x402 default is not applied to Apify (prepaid uses a known $1.05 token purchase, not a per-call x402 cap). `--auto-rebuy` (**Apify picks only**) buys a replacement token ($1.05 — $1 of Apify credit + SELAT's 5% fee; a new spend) and retries once if the token drains mid-run; without it, a depleted token surfaces an error and re-running buys the replacement. On any non-Apify (per-call x402) pick the flag is ignored with a warning. `--dry-run` prints **`command`**: the pinned `selat run "<intent>" --endpoint <url> --method <verb> [--param …] --max-amount <usd>` line that pays exactly this quote (re-running the bare intent re-ranks and can land on a different service at a different price). Under `--json` it also emits **`exec`**, the engine spawn tuple `{ runner, cmd, argv, env?, display }` for programmatic consumers; it describes what `selat run` does internally and is not a command to type — agents and users run only `selat`. **`--endpoint <url>`** (with **`--method <verb>`** to disambiguate) pins the exact endpoint rather than letting the intent choose it — necessary because catalog services are merged across registries and one service can span unrelated capabilities, so a reworded intent can resolve to a different endpoint at a different price. The URL must be in the federated catalog; an unlisted one is refused (`reason: "endpoint-not-in-catalog"`), never paid, and a pinned endpoint failing the payment-layer reliability check is refused rather than substituted (`reason: "endpoint-unreliable"`). Requires `@selat-ai/selat-discovery` ≥ 0.22.0. **`--payable-now`** narrows ranking to endpoints routable via `selat-pay` today (gateway-batched on a Circle-supported chain, erc-3009, or tempo-native) — the retry when a pick has no runnable `selat-pay` command from its indexed terms. |
 | `selat skill list [--available]` | List installed skills, or the catalog of skills available to install — each with a live **reliability** badge (● ok / ● degraded / ● down / ○ unknown) from the selat-skills auto-verify registry. |
