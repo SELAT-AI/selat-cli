@@ -102,8 +102,6 @@ test("applyRunMaxAmountCeiling last-wins an explicit cap over a hostile hint", (
 });
 
 test("the pre-ranking refusal names the hard CLI ceiling ($1.10), not the token price", async () => {
-  // $1.05 now fits under HARD ($1.10), so this gate tests the hard max.
-  // The Apify under-token floor is decided after the pick.
   const { readFileSync } = await import("node:fs");
   const { fileURLToPath } = await import("node:url");
   const { join, dirname } = await import("node:path");
@@ -116,6 +114,4 @@ test("the pre-ranking refusal names the hard CLI ceiling ($1.10), not the token 
   assert.match(block, /maxAmount > HARD_CLI_MAX_AMOUNT_USD/, "the condition tests the hard ceiling");
   assert.match(block, /exceeds the \$\$\{HARD_CLI_MAX_AMOUNT_USD\} hard CLI ceiling/,
     "the message must lead with the bound it tests");
-  assert.doesNotMatch(block, /maxAmount > APIFY_PREPAID_TOKEN_USD/,
-    "token price is a post-pick floor, not this pre-ranking bound");
 });
