@@ -119,6 +119,7 @@ test("key creation sends no machine name; a non-https checkout link is refused",
 test("login never echoes an argument that might be a key", () => {
   assert.doesNotMatch(parseLoginArgs([KEY]).error, /sk_live_/);
   assert.equal(parseLoginArgs(["--provider", "github", "--no-open"]).provider, "github");
+  assert.equal(parseLoginArgs([]).provider, undefined);
   assert.equal(parseLoginArgs(["--provider"]).ok, false);
   assert.ok(looksLikeApiKey(KEY));
   assert.ok(!looksLikeApiKey("0x" + "a".repeat(64)));

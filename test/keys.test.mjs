@@ -163,7 +163,7 @@ test("replacing a key that can't be revoked warns that it is still active", asyn
 test("signing in to a different account revokes the old account's machine key", async (t) => {
   const { run, accounts, creds } = await setup(t);
   let visited = false;
-  const res = await run(["login", "--no-open"], {
+  const res = await run(["login", "--provider", "google", "--no-open"], {
     onOut: (out) => {
       const url = out.match(/http:\/\/\S+authorize\S+/)?.[0];
       if (!url || visited) return;
@@ -210,4 +210,27 @@ test("keys usage says when older calls are missing from the totals", async (t) =
   const res = JSON.parse((await run(["keys", "usage", "--json"])).out);
   assert.equal(res.complete, false);
   assert.match(res.user_summary, /latest 1 of 900/);
+});
+
+test("plain login points at the web app, never the auth service, and saves nothing by itself", async (t) => {
+  const { run, calls, file } = await setup(t, { saved: null });
+  const res = await run(["login", "--no-open"]);
+  assert.equal(res.code, 1);
+  assert.match(res.out, /Open http:\/\/127\.0\.0\.1:\d+ in a browser/);
+  assert.match(res.out, /--with-key/);
+  assert.doesNotMatch(res.out, /authorize/);
+  assert.deepEqual(calls, []);
+  assert.ok(!existsSync(file));
+});
+
+test("pasting another key from the same account keeps the sign-in", async (t) => {
+  const { run, accounts, creds } = await setup(t);
+  accounts.at.keys.push({ id: "id-web", name: "web", prefix: PASTED.slice(0, 14), createdAt: "2026-12-25T00:00:00Z" });
+  assert.equal((await run(["login", "--with-key"], { stdin: PASTED })).code, 0);
+  assert.equal(creds().apiKey, PASTED);
+  assert.equal(creds().session.accessToken, "at");
+  assert.equal(creds().email, "one@example.com");
+  assert.deepEqual(accounts.at.keys.map((k) => k.id), ["id-ci", "id-web"]);
+  await run(["logout"]);
+  assert.ok(accounts.at.keys.some((k) => k.id === "id-web"), "logout never revokes a key the user made");
 });
