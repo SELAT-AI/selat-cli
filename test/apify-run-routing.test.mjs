@@ -1,7 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { isApifyPrepaidPick, apifyActorIdFromPlan, apifyRunArgs } from "../lib/commands/run.mjs";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { isApifyPrepaidPick, apifyActorIdFromPlan, apifyRunArgs, apifyScriptEnforcesCap } from "../lib/commands/run.mjs";
 
 // `selat run` must route an Apify (prepaid-token) rank pick to the token flow
 // instead of running its (wrong) per-call selat-pay hint. These pin the two pure
@@ -43,6 +47,25 @@ test("apifyActorIdFromPlan prefers the Actor URL, falls back to the service id",
 test("apifyActorIdFromPlan accepts the legacy /v2/acts/ alias too (cached picks)", () => {
   const legacy = { endpoint: { fullUrl: "https://api.apify.com/v2/acts/apify~instagram-scraper/run-sync-get-dataset-items" } };
   assert.equal(apifyActorIdFromPlan(legacy), "apify~instagram-scraper");
+});
+
+test("apifyRunArgs forwards an explicit --max-amount", () => {
+  assert.deepEqual(apifyRunArgs({ actorId: "a~b", maxAmount: 1.02 }), ["run", "a~b", "--max-amount", "1.02"]);
+  assert.deepEqual(apifyRunArgs({ actorId: "a~b", maxAmount: null }), ["run", "a~b"]);
+});
+
+test("a cap under the hard ceiling needs a script that enforces it", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "selat-apify-cap-"));
+  const old = join(dir, "old.mjs");
+  const current = join(dir, "current.mjs");
+  writeFileSync(old, "export const x = 1;\n");
+  writeFileSync(current, "export const RUN_ENFORCES_MAX_AMOUNT = true;\n");
+  assert.equal(await apifyScriptEnforcesCap(old, 1.05), false);
+  assert.equal(await apifyScriptEnforcesCap(join(dir, "missing.mjs"), 1.05), false);
+  assert.equal(await apifyScriptEnforcesCap(current, 1.05), true);
+  // Old scripts already buy at no more than the hard ceiling.
+  assert.equal(await apifyScriptEnforcesCap(old, 1.1), true);
+  assert.equal(await apifyScriptEnforcesCap(old, null), true);
 });
 
 test("apifyRunArgs forwards input and appends --auto-rebuy only when set", () => {

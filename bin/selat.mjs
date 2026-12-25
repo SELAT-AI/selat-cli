@@ -4,6 +4,10 @@
  *
  * Usage:
  *   selat init
+ *   selat login
+ *   selat credits [add --amount 20]
+ *   selat pay-with [wallet|credits]
+ *   selat keys list|create|usage|revoke
  *   selat run "<intent>"
  *   selat refund claim|query <quote-id> [--chain …]
  *   selat fund --chain arc --amount 2 [--method direct|eco] [--wait [--timeout <s>]] [--by-chain]
@@ -23,6 +27,10 @@ import { freeze, unfreeze } from "../lib/commands/freeze.mjs";
 import { setupPolicy } from "../lib/commands/setup-policy.mjs";
 import { skill } from "../lib/commands/skill.mjs";
 import { refund } from "../lib/commands/refund.mjs";
+import { login, logout } from "../lib/commands/login.mjs";
+import { credits } from "../lib/commands/credits.mjs";
+import { keys } from "../lib/commands/keys.mjs";
+import { payWith } from "../lib/commands/pay-with.mjs";
 import { fmt } from "../lib/ui.mjs";
 import { ensureHarnessPath } from "../lib/host.mjs";
 
@@ -30,11 +38,19 @@ const USAGE = `${fmt.bold("selat")} — agent payment setup helper
 
 ${fmt.bold("Commands:")}
   init                  Check skill, Circle auth, Agent Wallet, selat-pay, and config.
+  login                 Sign up or sign in with Google or GitHub, and pay with prepaid credits
+                        instead of a crypto wallet. --with-key pastes an existing API key.
+  logout                Revoke this machine's API key and forget the sign-in.
+  pay-with              Choose the default way to pay: API key (credits) or your own wallet.
+  keys                  List, create (--name <name>) or revoke (<id>) your account's API keys;
+                        keys usage shows calls and spend per key.
+  credits               Show your prepaid balance; credits add --amount <usd> tops up by card.
   search <intent>       Discover + rank endpoints (FREE; no wallet, no spend).
                         --capability <name> scopes to a labeled capability.
   run <intent>          Discover + rank + pay for an x402 service in one pipe.
                         --dry-run shows the pick + price + command without paying.
                         --capability <name> scopes ranking to a labeled capability.
+                        --pay-with wallet|credits chooses who pays.
   skill <list|run|compare|…> List, install, run, author (new/validate) Selat skills;
                         compare probes catalog candidates for an intent side-by-side (FREE).
   fund                  Top up your Gateway balance. Direct deposits default to Arc.
@@ -62,6 +78,7 @@ ${fmt.bold("Options:")}
 
 ${fmt.bold("Examples:")}
   selat init
+  selat login && selat credits add --amount 20          # no crypto wallet: card + prepaid credits
   selat search "enrich a person by name and company"   # free discovery, no spend
   selat skill compare "search the web" --live-probe --limit 3   # probe candidates side-by-side, free
   selat run "summarize the latest news on gold prices"
@@ -95,6 +112,16 @@ async function main(argv) {
   switch (cmd) {
     case "init":
       return await init(rest);
+    case "login":
+      return await login(rest);
+    case "logout":
+      return await logout(rest);
+    case "pay-with":
+      return await payWith(rest);
+    case "keys":
+      return await keys(rest);
+    case "credits":
+      return await credits(rest);
     case "search":
       return await search(rest);
     case "run":

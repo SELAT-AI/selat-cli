@@ -111,6 +111,18 @@ test("promptHidden accepts an empty answer and treats Ctrl-D as Enter", async ()
   }
 });
 
+test("promptHidden submits a paste that arrives in one chunk with its Enter", async () => {
+  const fake = fakeTty();
+  try {
+    const answer = promptHidden("API key:");
+    fake.press("abc123\r");
+    assert.equal(await answer, "abc123");
+    assert.doesNotMatch(fake.echoed(), /abc123/);
+  } finally {
+    fake.restore();
+  }
+});
+
 test("promptHidden ignores a backspace on an empty buffer", async () => {
   const fake = fakeTty();
   try {

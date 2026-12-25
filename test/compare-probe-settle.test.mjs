@@ -135,6 +135,16 @@ test("probeCandidates probes every plan and keeps the input order", async () => 
   assert.deepEqual(res[2].payArgv[1], "https://b.example/v1");
 });
 
+test("probeCandidate passes a router address when given one, and stays a free probe", async () => {
+  const pay = fakeScript({ stdout: PROBE_JSON });
+  const res = await probeCandidate(planFor("https://api.example/v1"), { selatPay: asSelatPay(pay.path), routerUrl: "https://router.example" });
+  assert.equal(res.livePriceUsd, 0.008);
+  const argv = pay.argv();
+  assert.equal(argv[argv.indexOf("--router-url") + 1], "https://router.example");
+  assert.ok(argv.includes("--probe-only"));
+  assert.ok(!res.payArgv.includes("--router-url"));
+});
+
 // ── diagnoseUnreachable ─────────────────────────────────────────────────────
 
 const ROUTER_ERROR = "missing --router-url or SELAT_ROUTER_URL";

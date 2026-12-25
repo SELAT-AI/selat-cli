@@ -11,11 +11,10 @@ import { closedEnv } from "./helpers/closed-env.mjs";
 import {
   AGENT_HARNESS_ENV_KEYS,
   ALLOW_HIGH_MAX_AMOUNT_FLAG,
-  APIFY_PREPAID_TOKEN_USD,
+  APIFY_MIN_TOKEN_USD,
   HARD_CLI_MAX_AMOUNT_USD,
   RAISED_CLI_MAX_AMOUNT_USD,
   allowedMaxAmountCeiling,
-  apifyCapBelowTokenError,
   authorizeExplicitMaxAmount,
   confirmHighMaxAmount,
   inAgentHarness,
@@ -31,12 +30,12 @@ import { missingSessionBudget, readSessionConfig } from "../lib/commands/budget.
 const pexec = promisify(execFile);
 const SELAT_BIN = join(dirname(fileURLToPath(import.meta.url)), "..", "bin", "selat.mjs");
 
-test("hard CLI ceiling is $1.10 for everyone; Apify token is $1.05; raise export aliases $1.10", () => {
+test("hard CLI ceiling is $1.10 for everyone; an Apify token fits under it; raise export aliases $1.10", () => {
   assert.equal(HARD_CLI_MAX_AMOUNT_USD, 1.1);
   assert.equal(DEFAULT_RUN_MAX_AMOUNT_USD, 1.1);
   assert.equal(RAISED_CLI_MAX_AMOUNT_USD, HARD_CLI_MAX_AMOUNT_USD);
-  assert.equal(APIFY_PREPAID_TOKEN_USD, 1.05);
-  assert.ok(APIFY_PREPAID_TOKEN_USD < HARD_CLI_MAX_AMOUNT_USD,
+  assert.equal(APIFY_MIN_TOKEN_USD, 1);
+  assert.ok(APIFY_MIN_TOKEN_USD < HARD_CLI_MAX_AMOUNT_USD,
     "token price must fit under the hard max so no ceiling exception is needed");
   assert.equal(ALLOW_HIGH_MAX_AMOUNT_FLAG, "--allow-high-max-amount");
   assert.ok(KNOWN_RUN_FLAGS.includes(ALLOW_HIGH_MAX_AMOUNT_FLAG));
@@ -47,8 +46,6 @@ test("allowedMaxAmountCeiling never raises for TTY / allowHigh / harness / Apify
   assert.equal(allowedMaxAmountCeiling({}), 1.1);
   assert.equal(allowedMaxAmountCeiling({ allowHigh: true, interactive: false }), 1.1);
   assert.equal(allowedMaxAmountCeiling({ allowHigh: true, interactive: true }), 1.1);
-  assert.equal(allowedMaxAmountCeiling({ apifyPrepaid: true }), 1.1);
-  assert.equal(allowedMaxAmountCeiling({ apifyPrepaid: true, allowHigh: true, interactive: true }), 1.1);
 });
 
 test("inAgentHarness detects known harness env keys", () => {
@@ -106,41 +103,6 @@ test("TTY + --allow-high-max-amount still cannot exceed $1.10 (raise dropped)", 
   assert.match(ok.error, /\$1\.1 hard CLI ceiling/);
   const nope = authorizeExplicitMaxAmount(1.11, { interactive: true, allowHigh: true });
   assert.equal(nope.ok, false);
-});
-
-test("Apify prepaid $1.05 is allowed on non-TTY; the same 1.05 is allowed on x402 under $1.10", () => {
-  const apify = authorizeExplicitMaxAmount(1.05, { interactive: false, apifyPrepaid: true });
-  assert.equal(apify.ok, true);
-  assert.equal(apify.capUsd, 1.05);
-  assert.equal(apify.apifyException, undefined);
-
-  const x402 = authorizeExplicitMaxAmount(1.05, { interactive: false, apifyPrepaid: false });
-  assert.equal(x402.ok, true);
-  assert.equal(x402.capUsd, 1.05);
-});
-
-test("Apify floor: explicit caps below $1.05 refuse; $1.05 and $1.10 work; above $1.10 refuse", () => {
-  const under = authorizeExplicitMaxAmount(1.04, { interactive: false, apifyPrepaid: true });
-  assert.equal(under.ok, false);
-  assert.match(under.error, /prepaid-token purchase is \$1\.05/);
-  assert.match(under.error, /1\.04 is below that/);
-  assert.doesNotMatch(under.error, /hard CLI ceiling/);
-
-  assert.equal(authorizeExplicitMaxAmount(1.05, { apifyPrepaid: true }).ok, true);
-  assert.equal(authorizeExplicitMaxAmount(1.1, { apifyPrepaid: true }).ok, true);
-
-  const over = authorizeExplicitMaxAmount(1.11, { interactive: false, apifyPrepaid: true });
-  assert.equal(over.ok, false);
-  assert.match(over.error, /\$1\.1 hard CLI ceiling/);
-  assert.equal(authorizeExplicitMaxAmount(999, { interactive: false, apifyPrepaid: true }).ok, false);
-});
-
-test("apifyCapBelowTokenError is the documented $1.05 floor, not a ceiling", () => {
-  assert.equal(apifyCapBelowTokenError(null), null);
-  assert.equal(apifyCapBelowTokenError(1.05), null);
-  assert.equal(apifyCapBelowTokenError(1.1), null);
-  assert.match(apifyCapBelowTokenError(1), /prepaid-token purchase is \$1\.05/);
-  assert.match(apifyCapBelowTokenError(1.04), /1\.04 is below that/);
 });
 
 test("applyRunMaxAmountCeiling still last-wins then clamps catalog hints", () => {
@@ -201,7 +163,7 @@ test("authorizeRunMaxAmount: harness + isTTY + --allow-high-max-amount cannot ex
   assert.match(got.error, /\$1\.1 hard CLI ceiling/);
 });
 
-test("authorizeRunMaxAmount: $1.10 allowed; $1.11 refused; Apify under-token refused", async () => {
+test("authorizeRunMaxAmount: $1.10 allowed; $1.11 refused", async () => {
   const atCap = await authorizeRunMaxAmount({ maxAmount: 1.1, interactive: false });
   assert.equal(atCap.ok, true);
   assert.equal(atCap.capUsd, 1.1);
@@ -209,14 +171,6 @@ test("authorizeRunMaxAmount: $1.10 allowed; $1.11 refused; Apify under-token ref
   const over = await authorizeRunMaxAmount({ maxAmount: 1.11, interactive: false });
   assert.equal(over.ok, false);
   assert.match(over.error, /\$1\.1 hard CLI ceiling/);
-
-  const apifyOk = await authorizeRunMaxAmount({ maxAmount: 1.05, apifyPrepaid: true, interactive: false });
-  assert.equal(apifyOk.ok, true);
-  assert.equal(apifyOk.capUsd, 1.05);
-
-  const apifyUnder = await authorizeRunMaxAmount({ maxAmount: 1, apifyPrepaid: true, interactive: false });
-  assert.equal(apifyUnder.ok, false);
-  assert.match(apifyUnder.error, /prepaid-token purchase is \$1\.05/);
 });
 
 test("missingSessionBudget: absent / env-only refuse; file-armed allows", () => {

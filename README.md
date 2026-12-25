@@ -1,30 +1,62 @@
 # selat-cli
 
-> **`selat` is the command-line runner for SELAT Agent Payments: an AI agent discovers, vets, and pays x402 / MPP APIs in USDC — per call, with no API keys, no gas token, and no seed phrase — from the user's own self-custodied agent wallet.**
+> **`selat` is the command-line runner for SELAT Agent Payments: an AI agent discovers, vets, and pays x402 / MPP APIs per call, with no account at each API. Pay by card with a SELAT API key, or in USDC from a self-custody agent wallet.**
 
-SELAT is a discovery and payment layer for AI agents. The agent states an intent ("search the web", "look up a Twitter profile"); SELAT finds matching paid endpoints across a federated x402 / MPP catalog, ranks them by price, rail, and reliability, and settles the call in USDC. SELAT never holds your keys or your funds.
+SELAT is a discovery and payment layer for AI agents. The agent states an intent ("search the web", "look up a Twitter profile"); SELAT finds matching paid endpoints across a federated x402 / MPP catalog, ranks them by price, rail, and reliability, and pays for the call.
 
-The package is `@selat-ai/selat-cli`; it installs the `selat` command.
+## Two ways to pay
+
+Pick one to start; `selat init` asks which. Both reach the same catalog with the same `selat run` command. You can set up both and choose the default with `selat pay-with`.
+
+| | Path 1: Fiat onboarding with an API key | Path 2: Machine payments with a self-custody wallet |
+|---|---|---|
+| **Best for** | Starting with a card and no crypto | Agents that pay machine to machine from a wallet you control |
+| **Set up** | `selat login` (Google or GitHub) | `selat init` (email and one-time code) |
+| **Add money** | `selat credits add --amount 20`: card, through Stripe Checkout, plus a 5% processing fee | `selat fund`: USDC you already have, or `selat fund --onramp` to buy some by card |
+| **What authorizes a call** | Your SELAT API key | A signature from your wallet |
+| **Who holds the balance** | SELAT, as prepaid USD credits on your account | You, in your own agent wallet |
+| **Check the balance** | `selat credits` | `selat doctor` |
+| **Spending limits** | Per call, per session, freeze | The same, plus wallet caps you set with `selat setup-policy` |
 
 ## Install
 
 **Prerequisites:** Node.js ≥ 18 (ships with npm). No Python needed.
 
-Install from npm:
-
 ```bash
 npm install -g @selat-ai/selat-cli
 ```
 
-That exposes the `selat` command on your `PATH`.
+That exposes the `selat` command on your `PATH`. Then follow one of the two paths below.
 
-Then run:
+## Path 1: Fiat onboarding with an API key
+
+Sign up in the browser, pay by card, and call APIs with a SELAT API key. You don't need a wallet, USDC, or the Circle CLI.
 
 ```bash
-selat init
+selat login                         # choose Google or GitHub; saves an API key for this machine
+selat credits add --amount 20       # opens Stripe Checkout; nothing is charged until you pay there
+selat budget start --amount 2       # the most this session may spend
+selat run "search the web for gold prices"
 ```
 
-That command:
+- **CI and containers:** set `SELAT_API_KEY`; no login needed. Make a separate key for each with `selat keys create --name ci`, so you can revoke one without touching the rest. `selat keys usage` shows what each key spent.
+- **Email and password accounts:** create a key at [app.selat.ai](https://app.selat.ai) and run `selat login --with-key`. An API key alone can pay for calls, but `selat credits` and `selat keys` need a browser sign-in.
+- **Price check:** the CLI gets a free live quote first and refuses if it is above the cap or the budget. SELAT quotes again when it pays, so the cap can't catch a price that changes in between.
+- **Failed calls:** credits are debited only when the call succeeds. If the connection drops, the CLI reports the charge as unknown, counts it against your budget, and does not retry.
+- **Not available on credits yet:** Apify Actors, `selat skill compare --pay`, `selat skill verify --pay`, and `selat refund`.
+
+## Path 2: Machine payments with a self-custody wallet
+
+Your agent pays in USDC from its own wallet, and the wallet signs each payment. No API keys, no native ETH, no seed phrase, no bridging. SELAT never holds your keys or your funds on this path; see [how self-custody works](#how-does-self-custody-work).
+
+```bash
+selat init                          # choose machine payments; signs in to your agent wallet, or creates one
+selat fund                          # deposit USDC; none yet? buy it by card first: selat fund --onramp
+selat budget start --amount 2       # the most this session may spend
+selat run "search the web for gold prices"
+```
+
+`selat init` walks you through the setup. That command:
 
 1. Checks your `node`.
 2. Checks whether the agent-payment skill is installed.
@@ -33,9 +65,11 @@ That command:
 5. Prompts to **reuse your existing agent wallet or create a new one**. If you hold several agent wallets, it lists them all with their Gateway balances and defaults to the configured or best-funded one — so a fresh host doesn't silently adopt an empty wallet. (`--force` re-creates non-interactively.)
 6. Checks whether `selat-pay` is on `PATH`.
 7. Writes `~/.config/selat-pay/.env` with your router URL and wallet address.
-8. Checks for spendable USDC — **on-chain balance across Base / Optimism / Arbitrum / Polygon / Arc** and your Gateway balance (broken down per chain, so you can see which chain holds it) — and, if there's none, offers the **funding fork**: **`send`** (transfer USDC to your wallet address from an exchange or wallet you already have — the address and safe chains are printed), **`card`** (buy USDC in your browser via **Circle Onramp** — no crypto required to start), or **`skip`**. Both paths end in a gasless Gateway deposit via `selat fund` (sponsored gas — no native ETH required).
+8. Checks for spendable USDC — **on-chain balance across Base / Optimism / Arbitrum / Polygon / Arc** and your Gateway balance (broken down per chain, so you can see which chain holds it) — and, if there's none, offers the **funding fork**: **`send`** (transfer USDC to your wallet address from an exchange or wallet you already have — the address and safe chains are printed), **`card`** (buy USDC in your browser via **Circle Onramp** — no crypto required to start), or **`skip`**. Both funding options end in a gasless Gateway deposit via `selat fund` (sponsored gas — no native ETH required).
 
-Then either describe an intent and let the CLI discover + pay:
+## Make a call
+
+This part is the same on both paths. Either describe an intent and let the CLI discover + pay:
 
 ```bash
 selat run "summarize the latest news on gold prices"
@@ -48,14 +82,31 @@ selat skill install twitter-profile-lookup
 selat skill run twitter-profile-lookup --handle openai
 ```
 
-Either way you get a real paid API response. No API keys. No native ETH. No bridging, no chain-picking. No payment-scheme guesswork. Don't hold any crypto yet? `selat fund --onramp` buys USDC with a card, straight into your agent wallet.
+Either way you get a real paid API response, with no payment-scheme guesswork.
+
+### Choose the default way to pay
+
+```bash
+selat pay-with                      # choose from a menu
+selat pay-with credits              # API key, paid from prepaid credits
+selat pay-with wallet               # machine payments from your own wallet
+```
+
+If you never choose, your wallet pays when one is set up, and your API key pays otherwise. Signing in never switches an existing wallet user to credits: when both are set up, `selat login` asks. For one call only, add `--pay-with wallet|credits` to `selat run` or `selat skill run`. In CI, set `SELAT_PAY_WITH`, which overrides the saved choice.
 
 ## Commands
 
 | Command | What it does |
 |---|---|
-| `selat init` | Full bootstrap. Idempotent — safe to re-run. |
-| `selat run "<intent>"` | Discover + rank + pay in one pipe. Sugar for the discovery skill's `rank.mjs --pick` payment plan. `--param key=value` (repeatable) fills endpoint parameters: path placeholders are substituted, query params appended/replaced, and body params merged for POST hints — when a pick is refused because required params are missing, `selat run` prints which ones and the exact `--param` retry line (nothing is charged). **`--max-amount <usd>`** is a last-wins per-call ceiling applied after the catalog `exec_hints` cap is validated (hostile duplicate caps are stripped). If omitted, catalog caps above **$1.10** are clamped to $1.10; an explicit `--max-amount` is **also** hard-capped at **$1.10** for everyone — `isTTY` and `--allow-high-max-amount` do not raise it (agent harnesses often allocate a PTY). Paid `selat run` refuses unless a session budget is armed by `selat budget start --amount <usd>` writing `session.json` (process env `SELAT_SESSION_BUDGET` and cwd `.env` cannot invent/arm a budget; `selat freeze` is the kill switch). For **Apify** picks, `selat run` uses the prepaid-token model (buy a token via the Router, then call the Actor with a Bearer token) — pass Actor input with `--input '<json>'` or `--input-file <path>`. An explicit `--max-amount` below the $1.05 token purchase is refused; the x402 default is not applied to Apify (prepaid uses a known $1.05 token purchase, not a per-call x402 cap). `--auto-rebuy` (**Apify picks only**) buys a replacement token ($1.05 — $1 of Apify credit + SELAT's 5% fee; a new spend) and retries once if the token drains mid-run; without it, a depleted token surfaces an error and re-running buys the replacement. On any non-Apify (per-call x402) pick the flag is ignored with a warning. `--dry-run` prints **`command`**: the pinned `selat run "<intent>" --endpoint <url> --method <verb> [--param …] --max-amount <usd>` line that pays exactly this quote (re-running the bare intent re-ranks and can land on a different service at a different price). Under `--json` it also emits **`exec`**, the engine spawn tuple `{ runner, cmd, argv, env?, display }` for programmatic consumers; it describes what `selat run` does internally and is not a command to type — agents and users run only `selat`. **`--endpoint <url>`** (with **`--method <verb>`** to disambiguate) pins the exact endpoint rather than letting the intent choose it — necessary because catalog services are merged across registries and one service can span unrelated capabilities, so a reworded intent can resolve to a different endpoint at a different price. The URL must be in the federated catalog; an unlisted one is refused (`reason: "endpoint-not-in-catalog"`), never paid, and a pinned endpoint failing the payment-layer reliability check is refused rather than substituted (`reason: "endpoint-unreliable"`). Requires `@selat-ai/selat-discovery` ≥ 0.22.0. **`--payable-now`** narrows ranking to endpoints routable via `selat-pay` today (gateway-batched on a Circle-supported chain, erc-3009, or tempo-native) — the retry when a pick has no runnable `selat-pay` command from its indexed terms. |
+| **Path 1: fiat onboarding with an API key** | |
+| `selat login [--provider google\|github] [--with-key]` | Sign up or sign in with Google or GitHub in the browser, and save an API key to `~/.config/selat/credentials.json` (mode 0600). |
+| `selat logout` | Revoke the API key this machine created and delete the saved sign-in. |
+| `selat keys list\|create --name <name>\|usage [<id>]\|revoke <id>` | Manage your account's API keys. `usage` shows calls and spend per key, or one key's latest calls; it counts charged calls only, from the account's latest 500, and says when that leaves some out. `create` prints the new key once and does not save it. `revoke` is permanent and asks first (`--yes` for scripts). Needs `selat login`. |
+| `selat credits [add --amount <usd>] [--wait] [--json]` | Show the prepaid balance, or top up by card. |
+| **Path 2 (self-custody wallet) and shared** | |
+| `selat pay-with [wallet\|credits] [--json]` | Choose the default way calls are paid: your API key (`credits`) or your wallet. Moves no money. |
+| `selat init` | Wallet path: full bootstrap. Idempotent — safe to re-run. |
+| `selat run "<intent>"` | Discover + rank + pay in one pipe. Sugar for the discovery skill's `rank.mjs --pick` payment plan. `--param key=value` (repeatable) fills endpoint parameters: path placeholders are substituted, query params appended/replaced, and body params merged for POST hints — when a pick is refused because required params are missing, `selat run` prints which ones and the exact `--param` retry line (nothing is charged). **`--max-amount <usd>`** is a last-wins per-call ceiling applied after the catalog `exec_hints` cap is validated (hostile duplicate caps are stripped). If omitted, catalog caps above **$1.10** are clamped to $1.10; an explicit `--max-amount` is **also** hard-capped at **$1.10** for everyone — `isTTY` and `--allow-high-max-amount` do not raise it (agent harnesses often allocate a PTY). Paid `selat run` refuses unless a session budget is armed by `selat budget start --amount <usd>` writing `session.json` (process env `SELAT_SESSION_BUDGET` and cwd `.env` cannot invent/arm a budget; `selat freeze` is the kill switch). For **Apify** picks, `selat run` uses the prepaid-token model (buy a token via the Router, then call the Actor with a Bearer token) — pass Actor input with `--input '<json>'` or `--input-file <path>`. `--max-amount` caps the token purchase ($1 minimum, at the live quote). A lower cap is refused only when a token has to be bought. `--auto-rebuy` (**Apify picks only**) buys a replacement token ($1 minimum, at the live quote; a new spend) and retries once if the token drains mid-run; without it, a depleted token surfaces an error and re-running buys the replacement. On any non-Apify (per-call x402) pick the flag is ignored with a warning. `--dry-run` prints **`command`**: the pinned `selat run "<intent>" --endpoint <url> --method <verb> [--param …] --max-amount <usd>` line that pays exactly this quote (re-running the bare intent re-ranks and can land on a different service at a different price). Under `--json` it also emits **`exec`**, the engine spawn tuple `{ runner, cmd, argv, env?, display }` for programmatic consumers; it describes what `selat run` does internally and is not a command to type — agents and users run only `selat`. **`--endpoint <url>`** (with **`--method <verb>`** to disambiguate) pins the exact endpoint rather than letting the intent choose it — necessary because catalog services are merged across registries and one service can span unrelated capabilities, so a reworded intent can resolve to a different endpoint at a different price. The URL must be in the federated catalog; an unlisted one is refused (`reason: "endpoint-not-in-catalog"`), never paid, and a pinned endpoint failing the payment-layer reliability check is refused rather than substituted (`reason: "endpoint-unreliable"`). Requires `@selat-ai/selat-discovery` ≥ 0.22.0. **`--payable-now`** narrows ranking to endpoints routable via `selat-pay` today (gateway-batched on a Circle-supported chain, erc-3009, or tempo-native) — the retry when a pick has no runnable `selat-pay` command from its indexed terms. |
 | `selat skill list [--available]` | List installed skills, or the catalog of skills available to install — each with a live **reliability** badge (● ok / ● degraded / ● down / ○ unknown) from the selat-skills auto-verify registry. |
 | `selat skill install <name\|path> [--force]` | Install an **agent skill** by name (from the public [selat-skills](https://github.com/SELAT-AI/selat-skills) registry) or from a local path. |
 | `selat skill run <name> [--param value ...]` | Run an installed agent skill, passing its params as `--flags`. `--max-amount` is hard-capped at **$1.10** for everyone (`isTTY` / `--allow-high-max-amount` do not raise it). Requires an armed session budget (`selat budget start` writing `session.json`; env cannot arm). |
@@ -146,11 +197,13 @@ PR body without touching git.
 - The **`selat-pay`** CLI ([SELAT-AI/selat-pay](https://github.com/SELAT-AI/selat-pay)) — probe + sign + retry against the SELAT Router, auto-detecting the upstream's protocol (Gateway-batched x402 / MPP) to pick the routed outbound leg.
 - The **discovery skill** ([SELAT-AI/selat-discovery](https://github.com/SELAT-AI/selat-discovery)) — federated catalog, intent ranking, payment-plan emission (powers `selat run`).
 - **Agent skills** ([SELAT-AI/selat-skills](https://github.com/SELAT-AI/selat-skills)) — installable catalogue-endpoint recipes (powers `selat skill`).
-- The **Circle CLI** (`@circle-fin/cli`) — the custody layer `selat` delegates to: wallet creation, MPC-backed signing, Gateway deposits. `selat` never signs anything itself.
+- The **Circle CLI** (`@circle-fin/cli`) — the custody layer `selat` delegates to: wallet creation, MPC-backed signing, Gateway deposits. `selat` never signs anything itself. Used on the wallet path only.
 
-One command — `selat init` — takes a new user to their first paid response with no hand-edited config files.
+`selat login` sets up the fiat and API key path, and `selat init` sets up the wallet path. Neither needs hand-edited config files.
 
 ## How does self-custody work?
+
+This section covers **Path 2, the wallet**. On Path 1, SELAT holds your prepaid credits balance and your API key authorizes calls.
 
 **Your wallet is yours. SELAT never holds your keys, your funds, or your credentials.** Here is the exact mechanism.
 
@@ -182,7 +235,7 @@ software in the path.
 
 ## Why use selat-cli?
 
-Without it, the setup ordeal is:
+Without it, setting up a wallet by hand means:
 
 1. Install the agent-payment skill manually.
 2. Install Circle CLI manually.
@@ -200,7 +253,7 @@ It also warms the **capability catalog** once, at install time: the federated ca
 
 ## Configuration
 
-`selat init` writes:
+On the wallet path, `selat init` writes:
 
 ```
 # ~/.config/selat-pay/.env (mode 0600)
@@ -210,9 +263,11 @@ SELAT_AGENT_WALLET_ADDRESS=0xYourAgentWalletAddress   # written by `selat init` 
 
 The default points at the SELAT Router at `https://router.selat.ai`.
 
+On the fiat and API key path, `selat login` writes `~/.config/selat/credentials.json` (mode 0600). `SELAT_API_KEY` in the environment overrides the saved key.
+
 ## Status
 
-`selat init` bootstraps your agent wallet and writes the `selat-pay` config; it skips wallet creation when an agent wallet already exists (use `--force` to re-run). `selat run "<intent>"` discovers, ranks, and pays an x402 / MPP service end to end.
+`selat login` signs you in to a SELAT account and saves an API key. `selat init` bootstraps your agent wallet and writes the `selat-pay` config; it skips wallet creation when an agent wallet already exists (use `--force` to re-run). `selat run "<intent>"` discovers, ranks, and pays an x402 / MPP service end to end.
 
 The `selat-discovery` discovery skill and `selat-pay` ship as npm dependencies, so `npm install -g @selat-ai/selat-cli` pulls everything `selat run` needs — no separate skill install or repo clone. (`SELAT_SKILL_PATH`, or a local `~/.codex/skills` / `~/.claude/skills` checkout, still takes precedence if you're developing the discovery skill.)
 
@@ -221,19 +276,20 @@ The `selat-discovery` discovery skill and `selat-pay` ship as npm dependencies, 
 ## FAQ
 
 **What does a call cost — is the fee in the quote?**
-Catalog quotes show the upstream merchant's price. Same-rail Gateway
-passthrough settles at par (0%); when the router translates a
-cross-protocol upstream (erc-3009 or tempo-native MPP) it keeps ~5%.
-`selat run` (including `--dry-run` and `--json`) now itemizes this:
-`$0.001 + 5% fee = $0.00105`, with additive `upstreamUsd`, `feeUsd`,
-`totalUsd`, `feePct` JSON fields (`priceUsd` stays the upstream price).
-`selat budget` counts what was actually charged, including the fee.
+You pay the router's live quote: the seller's price plus any SELAT markup,
+and nothing else. There is currently no markup. To see the live quote for
+free before paying, add `--dry-run --live-probe` to `selat run` (the probe
+sends your request to the seller unpaid). Without `--live-probe`, a dry run
+shows the catalog price, which can be out of date. In `--json`,
+`livePriceUsd` is the live quote, `totalUsd` is the live quote if there is
+one and the catalog price otherwise, and `priceUsd` is always the catalog
+price.
 
 **Does my wallet expire?**
 No. Never. The on-chain balance and the Circle Gateway balance of your
 wallet have no expiry. Only **Apify prepaid tokens** expire — the Bearer
-tokens `selat run` buys for Apify Actor picks ($1.05: $1 of Apify credit
-+ SELAT's 5% fee) lapse after 14 days.
+tokens `selat run` buys for Apify Actor picks ($1 minimum) lapse
+after 14 days.
 What does recur is **login**: signing sessions expire (`circle wallet
 status` shows the time remaining), so you'll periodically re-enter an
 email OTP — that re-authenticates you; it does not touch the wallet or
@@ -247,10 +303,10 @@ is held — a routing detail, not a separate account per chain (today the
 `selat fund` row above). And your on-chain wallet balance dropping after a
 deposit is by design: the funds moved into Gateway, they are not lost.
 
-**What stops a runaway agent from draining the wallet?**
-A ladder of caps, each at a different scope:
+**What stops a runaway agent from draining the balance?**
+A ladder of caps, each at a different scope. Per call, per session and freeze apply to both paths; the day / week / month caps are wallet only:
 
-1. **Per call** — `--max-amount` on `selat run` / `selat skill run` / `selat skill compare --pay`: a hard ceiling on any single payment. On `selat run`, the flag is applied last-wins after the catalog hint is validated. Default **$1.10** if omitted; an explicit value is **also** hard-capped at **$1.10** for everyone (aligned with selat-pay). `isTTY` and `--allow-high-max-amount` do not raise it — agent harnesses often allocate a PTY, so those are not a human gate. The Apify prepaid token (**$1.05**) fits under that ceiling; an explicit `--max-amount` below $1.05 is still refused for Apify picks. `selat skill run` takes `--max-amount` as a per-step override under the same ceiling. `selat skill compare --pay` defaults to live price + 25 % clamped to $1.10.
+1. **Per call** — `--max-amount` on `selat run` / `selat skill run` / `selat skill compare --pay`: a hard ceiling on any single payment. On `selat run`, the flag is applied last-wins after the catalog hint is validated. Default **$1.10** if omitted; an explicit value is **also** hard-capped at **$1.10** for everyone (aligned with selat-pay). `isTTY` and `--allow-high-max-amount` do not raise it — agent harnesses often allocate a PTY, so those are not a human gate. For Apify picks it caps the prepaid token purchase (**$1** minimum), when one is needed. `selat skill run` takes `--max-amount` as a per-step override under the same ceiling. `selat skill compare --pay` defaults to live price + 25 % clamped to $1.10.
 2. **Per session** — `selat budget start --amount <usd>` writing `session.json`: a spending tripwire for the current work session (`selat budget stop` disarms; `selat budget` shows state). **Paid calls refuse unless that file is armed** (`selat run`, `selat skill run`, `compare --pay`, `verify --pay`). Process env `SELAT_SESSION_BUDGET` and cwd `.env` cannot invent/arm a budget (env may still lower an already-armed file budget). Free discovery (`search`, `doctor`, `skill list`) stays ungated. `selat freeze` is the kill switch.
 3. **Per day / week / month** — `selat setup-policy` sets per-transaction, daily, weekly, and monthly caps on your agent wallet, enforced at the money layer across every service the agent pays — including ones discovered tomorrow. Policy writes require an email OTP, so an agent can't raise its own limits.
 4. **Freeze** — `selat freeze` / `unfreeze` is a **local kill switch for fund + pay from this CLI**. While frozen, `selat fund` refuses deposits and `--onramp`, and paid calls from this CLI are refused. It does not change Circle wallet policy.
