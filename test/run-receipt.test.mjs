@@ -10,6 +10,7 @@ test("receiptPriceText formats catalog floor prices for humans", () => {
   assert.equal(receiptPriceText(0.002), "~$0.002");
   assert.equal(receiptPriceText(0.1), "~$0.10");
   assert.equal(receiptPriceText(1), "~$1.00");
+  assert.equal(receiptPriceText(0.0125), "~$0.0125");
   assert.equal(receiptPriceText(null), "the live-quoted price");
   assert.equal(receiptPriceText(undefined), "the live-quoted price");
 });
