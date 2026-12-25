@@ -9,7 +9,7 @@ import {
   accountEndpoints, accountRequest, browserSignIn, createApiKey, createTopup, credentialsPath,
   looksLikeApiKey, readCredentials, resolveApiKey, writeCredentials,
 } from "../lib/account.mjs";
-import { parseLoginArgs } from "../lib/commands/login.mjs";
+import { chooseProvider, parseLoginArgs } from "../lib/commands/login.mjs";
 import { parseCreditsArgs, topupCost, waitForCredits } from "../lib/commands/credits.mjs";
 
 const KEY = "sk_live_" + "a".repeat(32);
@@ -119,10 +119,21 @@ test("key creation sends no machine name; a non-https checkout link is refused",
 test("login never echoes an argument that might be a key", () => {
   assert.doesNotMatch(parseLoginArgs([KEY]).error, /sk_live_/);
   assert.equal(parseLoginArgs(["--provider", "github", "--no-open"]).provider, "github");
-  assert.equal(parseLoginArgs([]).provider, undefined);
+  assert.equal(parseLoginArgs([]).provider, undefined, "no provider means ask");
   assert.equal(parseLoginArgs(["--provider"]).ok, false);
   assert.ok(looksLikeApiKey(KEY));
   assert.ok(!looksLikeApiKey("0x" + "a".repeat(64)));
+});
+
+test("sign-in asks for Google or GitHub, with no default", async () => {
+  const pick = (answer) => chooseProvider({ ask: async (_m, opts) => {
+    assert.equal(opts.default, undefined);
+    assert.ok(opts.validate(""));
+    assert.ok(opts.validate("3"));
+    return answer;
+  } });
+  assert.equal(await pick("1"), "google");
+  assert.equal(await pick("2"), "github");
 });
 
 test("credits args and fee match the checkout", () => {

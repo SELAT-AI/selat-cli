@@ -11,11 +11,11 @@ Pick one to start; `selat init` asks which. Both reach the same catalog with the
 | | Path 1: Fiat onboarding with an API key | Path 2: Machine payments with a self-custody wallet |
 |---|---|---|
 | **Best for** | Starting with a card and no crypto | Agents that pay machine to machine from a wallet you control |
-| **Set up** | `selat login`, which opens [app.selat.ai](https://app.selat.ai) | `selat init` (email and one-time code) |
-| **Add money** | By card at app.selat.ai, through Stripe Checkout, plus a 5% processing fee | `selat fund`: USDC you already have, or `selat fund --onramp` to buy some by card |
+| **Set up** | `selat login` (Google or GitHub) | `selat init` (email and one-time code) |
+| **Add money** | `selat credits add --amount 20`: card, through Stripe Checkout, plus a 5% processing fee | `selat fund`: USDC you already have, or `selat fund --onramp` to buy some by card |
 | **What authorizes a call** | Your SELAT API key | A signature from your wallet |
 | **Who holds the balance** | SELAT, as prepaid USD credits on your account | You, in your own agent wallet |
-| **Check the balance** | app.selat.ai, or `selat credits` | `selat doctor` |
+| **Check the balance** | `selat credits` | `selat doctor` |
 | **Spending limits** | Per call, per session, freeze | The same, plus wallet caps you set with `selat setup-policy` |
 
 ## Install
@@ -30,17 +30,17 @@ That exposes the `selat` command on your `PATH`. Then follow one of the two path
 
 ## Path 1: Fiat onboarding with an API key
 
-Sign up at app.selat.ai, pay by card, and call APIs with a SELAT API key. You don't need a wallet, USDC, or the Circle CLI.
+Sign up in the browser, pay by card, and call APIs with a SELAT API key. You don't need a wallet, USDC, or the Circle CLI.
 
 ```bash
-selat login                         # opens app.selat.ai; paste the API key you create there
+selat login                         # choose Google or GitHub; saves an API key for this machine
+selat credits add --amount 20       # opens Stripe Checkout; nothing is charged until you pay there
 selat budget start --amount 2       # the most this session may spend
 selat run "search the web for gold prices"
 ```
 
-- **At app.selat.ai:** sign up or sign in with Google, GitHub or email, add credits under **Wallet**, and create a key under **API Keys**. Copy the key when it appears; it is shown only once.
-- **Manage the account from the terminal:** `selat login --provider google` (or `github`) signs the CLI in directly and makes a key for this machine, with nothing to paste. `selat credits` (balance and card top-ups) and `selat keys` need this, because an API key alone can only pay for calls.
 - **CI and containers:** set `SELAT_API_KEY`; no login needed. Make a separate key for each with `selat keys create --name ci`, so you can revoke one without touching the rest. `selat keys usage` shows what each key spent.
+- **Email and password accounts:** create a key at [app.selat.ai](https://app.selat.ai) and run `selat login --with-key`. An API key alone can pay for calls, but `selat credits` and `selat keys` need a browser sign-in.
 - **Price check:** the CLI gets a free live quote first and refuses if it is above the cap or the budget. SELAT quotes again when it pays, so the cap can't catch a price that changes in between.
 - **Failed calls:** credits are debited only when the call succeeds. If the connection drops, the CLI reports the charge as unknown, counts it against your budget, and does not retry.
 - **Not available on credits yet:** Apify Actors, `selat skill compare --pay`, `selat skill verify --pay`, and `selat refund`.
@@ -99,9 +99,9 @@ If you never choose, your wallet pays when one is set up, and your API key pays 
 | Command | What it does |
 |---|---|
 | **Path 1: fiat onboarding with an API key** | |
-| `selat login [--with-key] [--provider google\|github]` | Open app.selat.ai to sign up, add credits and create an API key, then paste it here. `--with-key` skips the browser; `--provider` signs the CLI in directly instead. The key is saved to `~/.config/selat/credentials.json` (mode 0600). |
+| `selat login [--provider google\|github] [--with-key]` | Sign up or sign in with Google or GitHub in the browser, and save an API key to `~/.config/selat/credentials.json` (mode 0600). |
 | `selat logout` | Revoke the API key this machine created and delete the saved sign-in. |
-| `selat keys list\|create --name <name>\|usage [<id>]\|revoke <id>` | Manage your account's API keys. `usage` shows calls and spend per key, or one key's latest calls; it counts charged calls only, from the account's latest 500, and says when that leaves some out. `create` prints the new key once and does not save it. `revoke` is permanent and asks first (`--yes` for scripts). Needs `selat login --provider`. |
+| `selat keys list\|create --name <name>\|usage [<id>]\|revoke <id>` | Manage your account's API keys. `usage` shows calls and spend per key, or one key's latest calls; it counts charged calls only, from the account's latest 500, and says when that leaves some out. `create` prints the new key once and does not save it. `revoke` is permanent and asks first (`--yes` for scripts). Needs `selat login`. |
 | `selat credits [add --amount <usd>] [--wait] [--json]` | Show the prepaid balance, or top up by card. |
 | **Path 2 (self-custody wallet) and shared** | |
 | `selat pay-with [wallet\|credits] [--json]` | Choose the default way calls are paid: your API key (`credits`) or your wallet. Moves no money. |
@@ -267,7 +267,7 @@ On the fiat and API key path, `selat login` writes `~/.config/selat/credentials.
 
 ## Status
 
-`selat login` saves an API key from your SELAT account. `selat init` bootstraps your agent wallet and writes the `selat-pay` config; it skips wallet creation when an agent wallet already exists (use `--force` to re-run). `selat run "<intent>"` discovers, ranks, and pays an x402 / MPP service end to end.
+`selat login` signs you in to a SELAT account and saves an API key. `selat init` bootstraps your agent wallet and writes the `selat-pay` config; it skips wallet creation when an agent wallet already exists (use `--force` to re-run). `selat run "<intent>"` discovers, ranks, and pays an x402 / MPP service end to end.
 
 The `selat-discovery` discovery skill and `selat-pay` ship as npm dependencies, so `npm install -g @selat-ai/selat-cli` pulls everything `selat run` needs — no separate skill install or repo clone. (`SELAT_SKILL_PATH`, or a local `~/.codex/skills` / `~/.claude/skills` checkout, still takes precedence if you're developing the discovery skill.)
 

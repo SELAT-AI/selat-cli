@@ -38,9 +38,8 @@ const USAGE = `${fmt.bold("selat")} — agent payment setup helper
 
 ${fmt.bold("Commands:")}
   init                  Check skill, Circle auth, Agent Wallet, selat-pay, and config.
-  login                 Pay with prepaid credits instead of a crypto wallet: opens app.selat.ai
-                        to sign up, add credits and create an API key, which you paste here.
-                        --provider google|github signs this CLI in directly.
+  login                 Sign up or sign in with Google or GitHub, and pay with prepaid credits
+                        instead of a crypto wallet. --with-key pastes an existing API key.
   logout                Revoke this machine's API key and forget the sign-in.
   pay-with              Choose the default way to pay: API key (credits) or your own wallet.
   keys                  List, create (--name <name>) or revoke (<id>) your account's API keys;
@@ -79,7 +78,7 @@ ${fmt.bold("Options:")}
 
 ${fmt.bold("Examples:")}
   selat init
-  selat login                                           # no crypto wallet: card + API key, at app.selat.ai
+  selat login && selat credits add --amount 20          # no crypto wallet: card + prepaid credits
   selat search "enrich a person by name and company"   # free discovery, no spend
   selat skill compare "search the web" --live-probe --limit 3   # probe candidates side-by-side, free
   selat run "summarize the latest news on gold prices"
