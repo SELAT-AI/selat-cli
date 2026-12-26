@@ -90,7 +90,7 @@ ${fmt.bold("Examples:")}
   selat refund query selatx… --chain base
 `;
 
-const VERSION = "0.18.0";
+const VERSION = "0.18.1";
 
 async function main(argv) {
   const [, , cmd, ...rest] = argv;
