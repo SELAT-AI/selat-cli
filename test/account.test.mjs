@@ -137,10 +137,14 @@ test("sign-in asks for Google or GitHub, with no default", async () => {
 });
 
 test("credits args and fee match the checkout", () => {
-  assert.deepEqual(topupCost(20), { creditsUsd: 20, feeUsd: 1, totalUsd: 21 });
-  assert.deepEqual(topupCost(5.55), { creditsUsd: 5.55, feeUsd: 0.28, totalUsd: 5.83 });
+  assert.deepEqual(topupCost(20), { creditsUsd: 20, feeUsd: 0.6, totalUsd: 20.6, extraCreditUsd: 0 });
+  assert.deepEqual(topupCost(10.55), { creditsUsd: 10.55, feeUsd: 0.32, totalUsd: 10.87, extraCreditUsd: 0 });
+  assert.equal(topupCost(49.99).extraCreditUsd, 0);
+  assert.deepEqual(topupCost(50), { creditsUsd: 50, feeUsd: 1.5, totalUsd: 51.5, extraCreditUsd: 1 });
+  assert.equal(topupCost(74.99).extraCreditUsd, 1.49, "extra credit rounds down");
+  assert.equal(parseCreditsArgs(["add", "--amount", "10"]).amount, 10);
   assert.equal(parseCreditsArgs(["add", "--amount", "20", "--wait"]).amount, 20);
-  for (const bad of [["add"], ["add", "--amount", "4.99"], ["add", "--amount", "10001"], ["add", "--amount", "1e3"], ["add", "--amount", "5.555"], ["--amount", "20"]]) {
+  for (const bad of [["add"], ["add", "--amount", "9.99"], ["add", "--amount", "10001"], ["add", "--amount", "1e3"], ["add", "--amount", "5.555"], ["--amount", "20"]]) {
     assert.equal(parseCreditsArgs(bad).ok, false, bad.join(" "));
   }
 });

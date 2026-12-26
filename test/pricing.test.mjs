@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { formatUsd, livePriceFromStderr, priceFields } from "../lib/pricing.mjs";
+import { creditsCallPrice, formatUsd, livePriceFromStderr, priceFields } from "../lib/pricing.mjs";
 import { spendText } from "../lib/commands/budget.mjs";
 
 const plan = (domain, minAmountUsd, extra = {}) => ({
@@ -13,6 +13,17 @@ test("no markup is assumed on any rail", () => {
   for (const d of ["erc-3009", "tempo-native", "mpp-solana", "gateway-batched", "some-new-domain"]) {
     assert.deepEqual(priceFields(plan(d, 0.02)), { upstreamUsd: 0.02, feeUsd: 0, feePct: 0, totalUsd: 0.02 });
   }
+});
+
+test("credits cost the quote plus 5%, rounded up like the service", () => {
+  assert.equal(creditsCallPrice(0), 0);
+  assert.equal(creditsCallPrice(0.007), 0.00735);
+  assert.equal(creditsCallPrice(1), 1.05);
+  assert.equal(creditsCallPrice(0.000001), 0.000002);
+  assert.deepEqual(priceFields(plan("erc-3009", 0.01), 0.02, { credits: true }), {
+    livePriceUsd: 0.02, upstreamUsd: 0.01, feeUsd: 0.001, feePct: 0.05, totalUsd: 0.021,
+  });
+  assert.deepEqual(priceFields({}, null, { credits: true }), {});
 });
 
 test("a live quote is the total", () => {
