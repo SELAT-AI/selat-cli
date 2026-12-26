@@ -12,7 +12,7 @@ Pick one to start; `selat init` asks which. Both reach the same catalog with the
 |---|---|---|
 | **Best for** | Starting with a card and no crypto | Agents that pay machine to machine from a wallet you control |
 | **Set up** | `selat login` (Google or GitHub) | `selat init` (email and one-time code) |
-| **Add money** | `selat credits add --amount 20`: card, through Stripe Checkout, plus a 5% processing fee | `selat fund`: USDC you already have, or `selat fund --onramp` to buy some by card |
+| **Add money** | `selat credits add --amount 20`: card, through Stripe Checkout. $10 minimum, plus a 3% processing fee | `selat fund`: USDC you already have, or `selat fund --onramp` to buy some by card |
 | **What authorizes a call** | Your SELAT API key | A signature from your wallet |
 | **Who holds the balance** | SELAT, as prepaid USD credits on your account | You, in your own agent wallet |
 | **Check the balance** | `selat credits` | `selat doctor` |
@@ -41,7 +41,9 @@ selat run "search the web for gold prices"
 
 - **CI and containers:** set `SELAT_API_KEY`; no login needed. Make a separate key for each with `selat keys create --name ci`, so you can revoke one without touching the rest. `selat keys usage` shows what each key spent.
 - **Email and password accounts:** create a key at [app.selat.ai](https://app.selat.ai) and run `selat login --with-key`. An API key alone can pay for calls, but `selat credits` and `selat keys` need a browser sign-in.
-- **Price check:** the CLI gets a free live quote first and refuses if it is above the cap or the budget. SELAT quotes again when it pays, so the cap can't catch a price that changes in between.
+- **Top-ups:** $10 to $10,000, plus a 3% processing fee. Top-ups of $50 or more get 2% extra credit; a first card top-up below that gets $1.
+- **Call price:** each call paid with credits costs the live quote plus 5%. Wallet calls don't pay this fee.
+- **Price check:** the CLI gets a free live quote first, adds the 5%, and refuses if the total is above the cap or the budget. SELAT quotes again when it pays, so the cap can't catch a price that changes in between.
 - **Failed calls:** credits are debited only when the call succeeds. If the connection drops, the CLI reports the charge as unknown, counts it against your budget, and does not retry.
 - **Not available on credits yet:** Apify Actors, `selat skill compare --pay`, `selat skill verify --pay`, and `selat refund`.
 
@@ -277,13 +279,14 @@ The `selat-discovery` discovery skill and `selat-pay` ship as npm dependencies, 
 
 **What does a call cost — is the fee in the quote?**
 You pay the router's live quote: the seller's price plus any SELAT markup,
-and nothing else. There is currently no markup. To see the live quote for
+and nothing else. There is currently no markup. Calls paid with prepaid
+credits cost 5% more, and the prices shown include it. To see the live quote for
 free before paying, add `--dry-run --live-probe` to `selat run` (the probe
 sends your request to the seller unpaid). Without `--live-probe`, a dry run
 shows the catalog price, which can be out of date. In `--json`,
 `livePriceUsd` is the live quote, `totalUsd` is the live quote if there is
-one and the catalog price otherwise, and `priceUsd` is always the catalog
-price.
+one and the catalog price otherwise (plus the 5% on credits, shown in
+`feeUsd`), and `priceUsd` is always the catalog price.
 
 **Does my wallet expire?**
 No. Never. The on-chain balance and the Circle Gateway balance of your

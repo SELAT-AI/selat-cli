@@ -59,7 +59,8 @@ test("a successful call sends the documented request and counts against the sess
   assert.equal(s.calls[0].init.headers["x-api-key"], KEY);
   assert.equal(s.calls[0].init.redirect, "error");
   assert.deepEqual(JSON.parse(s.calls[0].init.body), { target: URL_, method: "POST", body: { q: "gold", n: 3 } });
-  assert.equal(s.spent(), 0.01);
+  assert.equal(res.chargedUsd, 0.0105, "the quote plus 5%");
+  assert.equal(s.spent(), 0.0105);
   assert.ok(!readFileSync(s.env.SELAT_PAY_HISTORY_PATH, "utf8").includes(KEY), "the key never reaches the ledger");
 });
 
@@ -67,7 +68,9 @@ test("nothing is sent when a guard refuses", async (t) => {
   const s = await setup(t, { budgetUsd: 0.015 });
   const cases = [
     [{ quote: { usd: 0.06 } }, /above the \$0.05 cap/],
+    [{ quote: { usd: 0.049 } }, /\$0\.05145 \(5% fee included\) is above the \$0\.05 cap/],
     [{ quote: { usd: NaN } }, /cap/],
+    [{ quote: { usd: 0.0149 } }, /session budget exhausted/],
     [{ quote: { usd: 0.02 } }, /session budget exhausted/],
     [{ argv: ["GET", "https://api.apify.com/v2/acts/x", "--max-amount", "1"] }, /Apify/],
     [{ argv: ["GET", URL_, "--skip-schema-check", "--max-amount", "1"] }, /not supported/],
@@ -105,6 +108,7 @@ test("a call the service did not debit releases its budget", async (t) => {
   const s = await setup(t);
   const cases = [
     [reply(402, { error: "Insufficient prepaid balance", balanceUsd: 0, requiredUsd: 0.01 }), /not enough credits.*credits add/],
+    [reply(402, { error: "This call would exceed the API key's budget", budgetUsd: 1, spentUsd: 1, requiredUsd: 0.0105 }), /HTTP 402: .*key's budget/],
     [reply(401, { error: "Invalid API key" }), /rejected the API key/],
     [reply(429, { error: "Rate limit exceeded", retryAfterSeconds: 7 }, { "retry-after": "7" }), /Retry in 7s/],
     [reply(400, { error: "bad query" }), /HTTP 400: bad query/],
@@ -133,7 +137,7 @@ test("a call that may have been debited stays counted and says so", async (t) =>
     assert.match(res.error, /may have been charged/);
   }
   assert.equal(s.calls.length, cases.length, "never retried");
-  assert.equal(Math.round(s.spent() * 100), cases.length);
+  assert.equal(Math.round(s.spent() * 1e6), cases.length * 10_500);
 });
 
 test("payer choice: flag, then SELAT_PAY_WITH, then wallet if configured, else credits", async () => {
@@ -217,7 +221,10 @@ test("e2e: selat run pays with credits when only an API key is set up", async (t
   assert.equal(r.code, 0, r.stdout + r.stderr);
   const out = JSON.parse(r.stdout);
   assert.equal(out.payWith, "credits");
-  assert.equal(out.totalUsd, 0.007);
+  assert.equal(out.livePriceUsd, 0.007);
+  assert.equal(out.feeUsd, 0.00035);
+  assert.equal(out.totalUsd, 0.00735);
+  assert.match(out.user_summary, /\$0\.00735/);
   assert.deepEqual(out.response, { answer: 42 });
   assert.equal(r.hits.length, 1);
   assert.equal(r.hits[0].url, "/api/run");
@@ -231,6 +238,9 @@ test("e2e: --dry-run sends nothing and prints a line that pays the same way", as
   assert.equal(r.code, 0, r.stdout + r.stderr);
   const out = JSON.parse(r.stdout);
   assert.match(out.command, /--pay-with credits/);
+  assert.equal(out.priceUsd, 0.007);
+  assert.equal(out.totalUsd, 0.00735);
+  assert.match(out.user_summary, /\$0\.00735/);
   assert.equal(out.exec, undefined, "no wallet-signing tuple on a credits plan");
   assert.equal(r.hits.length, 0);
 });
